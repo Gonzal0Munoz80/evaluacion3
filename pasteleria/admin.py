@@ -74,9 +74,7 @@ class ProductoAdmin(admin.ModelAdmin):
 
     @admin.display(description='Precio', ordering='precio')
     def precio_formateado(self, obj):
-        precio = format(obj.precio, ',.2f')
-        precio = precio.translate(str.maketrans('..', '..'))
-        return f'${obj.precio:,.0f}'.replace(',', '.')
+        return f'CLP ${obj.precio:,.0f}'.replace(',', '.')
 
     @admin.display(description='Disponibilidad', ordering='stock')
     def disponibilidad(self, obj):
@@ -100,4 +98,4 @@ class EncargoAdmin(admin.ModelAdmin):
 
     @admin.display(description='Total')
     def total_formateado(self, obj):
-        return f'${obj.total:,.0f}'.replace(',', '.')
+        return f'CLP ${obj.total:,.0f}'.replace(',', '.')

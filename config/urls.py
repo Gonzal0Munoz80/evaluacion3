@@ -34,6 +34,11 @@ urlpatterns = [
         views.crear_encargo,
         name='crear_encargo',
     ),
+    path(
+        'comprobante/<uuid:codigo>/',
+        views.comprobante_encargo,
+        name='comprobante_encargo',
+    ),
 ]
 
 if settings.DEBUG:

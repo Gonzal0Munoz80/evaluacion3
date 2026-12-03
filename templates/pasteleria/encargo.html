@@ -1,31 +1,30 @@
-{% load static %}
-{% load humanize %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Encargar {{ producto.nombre }} | Dulce Encanto</title>
-    <link rel="stylesheet" href="{% static 'css/catalogo.css' %}">
-</head>
-<body>
-    <header class="site-header">
-        <a class="brand" href="{% url 'catalogo' %}">
-            <span class="brand-mark" aria-hidden="true">D</span>
-            <span>Dulce Encanto</span>
-        </a>
-        <a class="text-link" href="{% url 'catalogo' %}">← Volver al catálogo</a>
-    </header>
+{% extends "pasteleria/base.html" %}
+{% load clp %}
 
+{% block title %}Encargar {{ producto.nombre }} | Dulce Encanto{% endblock %}
+
+{% block header_navigation %}
+    <a class="text-link" href="{% url 'catalogo' %}">← Volver al catálogo</a>
+{% endblock %}
+
+{% block content %}
     <main class="order-section">
         <div class="order-card">
             {% if enviado %}
                 <section class="receipt">
-                    <p class="eyebrow">Comprobante de encargo #{{ encargo_creado.pk }}</p>
+                    <p class="eyebrow">Comprobante de encargo</p>
                     <h1>¡Gracias por tu encargo!</h1>
                     <p>Registramos tu solicitud. Nos pondremos en contacto contigo para
                        confirmar los detalles.</p>
                     <dl class="receipt-details">
+                        <div>
+                            <dt>Código</dt>
+                            <dd>{{ encargo_creado.codigo }}</dd>
+                        </div>
+                        <div>
+                            <dt>Fecha de registro</dt>
+                            <dd>{{ encargo_creado.creado|date:"d/m/Y H:i" }}</dd>
+                        </div>
                         <div>
                             <dt>Producto</dt>
                             <dd>{{ encargo_creado.producto.nombre }}</dd>
@@ -36,11 +35,11 @@
                         </div>
                         <div>
                             <dt>Precio por unidad</dt>
-                            <dd>${{ encargo_creado.precio_unitario|floatformat:0|intcomma }}</dd>
+                            <dd>CLP ${{ encargo_creado.precio_unitario|clp }}</dd>
                         </div>
                         <div>
                             <dt>Total</dt>
-                            <dd>CLP ${{ encargo_creado.total|floatformat:0|intcomma }}</dd>
+                            <dd>CLP ${{ encargo_creado.total|clp }}</dd>
                         </div>
                         <div>
                             <dt>Fecha de retiro</dt>
@@ -74,7 +73,7 @@
                 <p class="eyebrow">Un momento dulce te espera</p>
                 <h1>Encargar {{ producto.nombre }}</h1>
                 <p class="order-summary">
-                    Precio: ${{ producto.precio|floatformat:0|intcomma }} · {{ producto.stock }} disponibles
+                    Precio: CLP ${{ producto.precio|clp }} · {{ producto.stock }} disponibles
                 </p>
                 <form method="post">
                     {% csrf_token %}
@@ -86,13 +85,4 @@
             {% endif %}
         </div>
     </main>
-
-    <footer class="site-footer">
-        <a class="brand" href="{% url 'catalogo' %}">
-            <span class="brand-mark" aria-hidden="true">D</span>
-            <span>Dulce Encanto</span>
-        </a>
-        <p>Pastelería artesanal · Hecho con cariño</p>
-    </footer>
-</body>
-</html>
+{% endblock %}

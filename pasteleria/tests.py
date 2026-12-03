@@ -1,6 +1,8 @@
-from django.test import TestCase
+from datetime import timedelta
 
+from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import encargo, linea, producto
 
@@ -30,14 +32,30 @@ class CatalogoTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.disponible.nombre)
-        self.assertContains(response, self.agotado.nombre)
-        self.assertContains(response, 'Agotado por hoy')
+        self.assertNotContains(response, self.agotado.nombre)
+        self.assertContains(response, 'CLP $18.000')
         self.assertContains(
             response,
             reverse('crear_encargo', args=[self.disponible.pk]),
         )
         self.assertContains(response, 'css/catalogo.css')
         self.assertContains(response, 'Tortas')
+
+    def test_catalogo_no_muestra_productos_ocultos(self):
+        oculto = producto.objects.create(
+            nombre='Pastel oculto',
+            linea=self.linea,
+            descripcion='No aparece en el catálogo.',
+            precio='12000.00',
+            stock=2,
+            porcion='4 porciones',
+            visible_en_catalogo=False,
+        )
+
+        response = self.client.get(reverse('catalogo'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, oculto.nombre)
 
     def test_catalogo_busca_por_nombre_y_filtra_por_linea(self):
         otra_linea = linea.objects.create(nombre='Kuchenes')
@@ -66,6 +84,8 @@ class CatalogoTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.disponible.nombre)
+        self.assertContains(response, 'CLP $18.000')
+        self.assertContains(response, 'site-footer')
 
     def test_producto_disponible_abre_formulario_de_encargo(self):
         response = self.client.get(
@@ -76,30 +96,45 @@ class CatalogoTests(TestCase):
         self.assertContains(response, 'Encargar Torta de frutilla')
 
     def test_formulario_crea_encargo_para_producto(self):
-        response = self.client.post(
+        fecha_retiro = timezone.localdate() + timedelta(days=1)
+        respuesta_post = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
                 'nombre': 'Ana Pérez',
                 'correo': 'ana@example.com',
                 'telefono': '+56912345678',
-                'fecha_retiro': '2026-11-20',
+                'fecha_retiro': fecha_retiro.isoformat(),
                 'cantidad': 2,
             },
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Comprobante de encargo')
-        self.assertContains(response, '<dd>2</dd>', html=True)
-        self.assertContains(response, 'CLP $36')
-        self.assertContains(response, '20/11/2026')
+        self.assertEqual(respuesta_post.status_code, 302)
         nuevo_encargo = encargo.objects.get(
             nombre='Ana Pérez',
             producto=self.disponible,
         )
-        self.assertEqual(nuevo_encargo.fecha_retiro.isoformat(), '2026-11-20')
+        self.assertRedirects(
+            respuesta_post,
+            reverse(
+                'comprobante_encargo',
+                args=[nuevo_encargo.codigo],
+            ),
+            fetch_redirect_response=False,
+        )
+        response = self.client.get(respuesta_post['Location'])
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Comprobante de encargo')
+        self.assertContains(response, str(nuevo_encargo.codigo))
+        self.assertContains(response, '<dd>2</dd>', html=True)
+        self.assertContains(response, 'CLP $36.000')
+        self.assertContains(response, fecha_retiro.strftime('%d/%m/%Y'))
+        self.assertEqual(nuevo_encargo.fecha_retiro, fecha_retiro)
         self.assertEqual(nuevo_encargo.total, 36000)
         self.disponible.refresh_from_db()
         self.assertEqual(self.disponible.stock, 1)
+
+        self.client.get(respuesta_post['Location'])
+        self.assertEqual(encargo.objects.count(), 1)
 
     def test_formulario_muestra_stock_disponible_si_cantidad_se_excede(self):
         response = self.client.post(
@@ -108,7 +143,9 @@ class CatalogoTests(TestCase):
                 'nombre': 'Ana Pérez',
                 'correo': 'ana@example.com',
                 'telefono': '+56912345678',
-                'fecha_retiro': '2026-11-20',
+                'fecha_retiro': (
+                    timezone.localdate() + timedelta(days=1)
+                ).isoformat(),
                 'cantidad': 4,
             },
         )
@@ -127,9 +164,12 @@ class CatalogoTests(TestCase):
                 'nombre': 'Ana Pérez',
                 'correo': 'ana@example.com',
                 'telefono': '+56912345678',
-                'fecha_retiro': '2026-11-20',
+                'fecha_retiro': (
+                    timezone.localdate() + timedelta(days=1)
+                ).isoformat(),
                 'cantidad': 4,
             },
+            follow=True,
         )
 
         self.assertEqual(response.status_code, 200)
@@ -137,14 +177,37 @@ class CatalogoTests(TestCase):
         self.disponible.refresh_from_db()
         self.assertEqual(self.disponible.stock, 1)
 
+    def test_encargo_agota_stock_y_bloquea_nuevos_pedidos(self):
+        response = self.client.post(
+            reverse('crear_encargo', args=[self.disponible.pk]),
+            {
+                'nombre': 'Ana Pérez',
+                'correo': 'ana@example.com',
+                'telefono': '+56912345678',
+                'fecha_retiro': (
+                    timezone.localdate() + timedelta(days=1)
+                ).isoformat(),
+                'cantidad': 3,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.disponible.refresh_from_db()
+        self.assertEqual(self.disponible.stock, 0)
+        self.assertEqual(encargo.objects.count(), 1)
+        respuesta_sin_stock = self.client.get(
+            reverse('crear_encargo', args=[self.disponible.pk]),
+            follow=True,
+        )
+        self.assertEqual(respuesta_sin_stock.status_code, 404)
+
     def test_producto_agotado_no_puede_encargarse(self):
         response = self.client.get(
             reverse('crear_encargo', args=[self.agotado.pk]),
             follow=True,
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Agotado por hoy')
+        self.assertEqual(response.status_code, 404)
         self.assertFalse(encargo.objects.exists())
 
     def test_fecha_de_retiro_es_obligatoria(self):
@@ -161,17 +224,45 @@ class CatalogoTests(TestCase):
         self.assertContains(response, 'Fecha de retiro')
         self.assertFalse(encargo.objects.exists())
 
-    def test_detalle_de_producto_agotado_muestra_aviso(self):
+    def test_detalle_de_producto_agotado_muestra_404(self):
         response = self.client.get(
             reverse('detalle_producto', args=[self.agotado.pk])
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Agotado por hoy')
-        self.assertNotContains(
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(
             response,
-            reverse('crear_encargo', args=[self.agotado.pk]),
+            'Este pastel no está disponible',
+            status_code=404,
         )
+
+    def test_detalle_de_producto_oculto_muestra_404(self):
+        self.disponible.visible_en_catalogo = False
+        self.disponible.save(update_fields=['visible_en_catalogo'])
+
+        response = self.client.get(
+            reverse('detalle_producto', args=[self.disponible.pk])
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_formulario_valida_que_fecha_retiro_no_sea_pasada(self):
+        response = self.client.post(
+            reverse('crear_encargo', args=[self.disponible.pk]),
+            {
+                'nombre': 'Ana Pérez',
+                'correo': 'ana@example.com',
+                'telefono': '+56912345678',
+                'fecha_retiro': (
+                    timezone.localdate() - timedelta(days=1)
+                ).isoformat(),
+                'cantidad': 1,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'La fecha de retiro no puede ser anterior a hoy.')
+        self.assertFalse(encargo.objects.exists())
 
     def test_producto_inexistente_muestra_error_404(self):
         response = self.client.get(reverse('detalle_producto', args=[9999]))

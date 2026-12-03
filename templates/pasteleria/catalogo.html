@@ -1,26 +1,14 @@
-{% load static %}
-{% load humanize %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Descubre tortas y pasteles artesanales hechos con cariño.">
-    <title>Catálogo | Dulce Encanto</title>
-    <link rel="stylesheet" href="{% static 'css/catalogo.css' %}">
-</head>
-<body>
-    <header class="site-header">
-        <a class="brand" href="{% url 'catalogo' %}" aria-label="Dulce Encanto, inicio">
-            <span class="brand-mark" aria-hidden="true">D</span>
-            <span>Dulce Encanto</span>
-        </a>
-        <nav aria-label="Navegación principal">
-            <a href="#catalogo">Catálogo</a>
-            <a href="#nosotros">Nuestra pastelería</a>
-        </nav>
-    </header>
+{% extends "pasteleria/base.html" %}
+{% load clp %}
 
+{% block title %}Catálogo | Dulce Encanto{% endblock %}
+
+{% block header_navigation %}
+    <a href="#catalogo">Catálogo</a>
+    <a href="#nosotros">Nuestra pastelería</a>
+{% endblock %}
+
+{% block content %}
     <main>
         <section class="hero">
             <div class="hero-copy">
@@ -90,8 +78,8 @@
                         {% for pastel in grupo.list %}
                             <article class="product-card">
                                 <a class="product-image"
-                                   href="{% if pastel.stock > 0 %}{% url 'crear_encargo' pastel.id %}{% else %}{% url 'detalle_producto' pastel.id %}{% endif %}"
-                                   aria-label="{% if pastel.stock > 0 %}Encargar{% else %}Ver disponibilidad de{% endif %} {{ pastel.nombre }}">
+                                   href="{% url 'crear_encargo' pastel.id %}"
+                                   aria-label="Encargar {{ pastel.nombre }}">
                                     {% if pastel.imagen %}
                                         <img src="{{ pastel.imagen.url }}" alt="{{ pastel.nombre }}"
                                              style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;">
@@ -102,20 +90,16 @@
                                 <div class="product-info">
                                     <div class="product-title-row">
                                         <h3>{{ pastel.nombre }}</h3>
-                                        <span class="product-price">${{ pastel.precio|floatformat:0|intcomma }}</span>
+                                        <span class="product-price">CLP ${{ pastel.precio|clp }}</span>
                                     </div>
                                     <p>{{ pastel.descripcion|truncatewords:18 }}</p>
                                     <div class="product-meta">
                                         <span>{{ pastel.porcion }}</span>
-                                        {% if pastel.stock > 0 %}
-                                            <span>{{ pastel.stock }} disponibles</span>
-                                        {% else %}
-                                            <span>Agotado por hoy</span>
-                                        {% endif %}
+                                        <span>{{ pastel.stock }} disponibles</span>
                                     </div>
                                     <a class="text-link"
-                                       href="{% if pastel.stock > 0 %}{% url 'crear_encargo' pastel.id %}{% else %}{% url 'detalle_producto' pastel.id %}{% endif %}">
-                                        {% if pastel.stock > 0 %}Encargar este pastel{% else %}Ver disponibilidad{% endif %}
+                                       href="{% url 'crear_encargo' pastel.id %}">
+                                        Encargar este pastel
                                         <span aria-hidden="true">→</span>
                                     </a>
                                 </div>
@@ -141,13 +125,4 @@
             <p>En Dulce Encanto creemos que compartir algo rico hace cualquier día un poquito mejor.</p>
         </section>
     </main>
-
-    <footer class="site-footer">
-        <a class="brand" href="{% url 'catalogo' %}">
-            <span class="brand-mark" aria-hidden="true">D</span>
-            <span>Dulce Encanto</span>
-        </a>
-        <p>Pastelería artesanal · Hecho con cariño</p>
-    </footer>
-</body>
-</html>
+{% endblock %}

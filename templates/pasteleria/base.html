@@ -1,0 +1,34 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{% block description %}Pastelería artesanal hecha con cariño.{% endblock %}">
+    <title>{% block title %}Dulce Encanto{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/catalogo.css' %}">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="{% url 'catalogo' %}" aria-label="Dulce Encanto, inicio">
+            <span class="brand-mark" aria-hidden="true">D</span>
+            <span>Dulce Encanto</span>
+        </a>
+        <nav aria-label="Navegación principal">
+            {% block header_navigation %}
+                <a href="{% url 'catalogo' %}">Catálogo</a>
+            {% endblock %}
+        </nav>
+    </header>
+
+    {% block content %}{% endblock %}
+
+    <footer class="site-footer">
+        <a class="brand" href="{% url 'catalogo' %}">
+            <span class="brand-mark" aria-hidden="true">D</span>
+            <span>Dulce Encanto</span>
+        </a>
+        <p>Pastelería artesanal · Hecho con cariño</p>
+    </footer>
+</body>
+</html>
