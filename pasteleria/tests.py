@@ -2,6 +2,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -115,6 +116,7 @@ class SesionCuentaTests(TestCase):
         respuesta_anonima = self.client.get(reverse('catalogo'))
         self.assertContains(respuesta_anonima, reverse('login'))
         self.assertContains(respuesta_anonima, reverse('registro'))
+        self.assertNotContains(respuesta_anonima, reverse('mis_encargos'))
         self.assertNotContains(respuesta_anonima, 'Hola, Ana Pérez')
 
         respuesta_ingreso = self.client.post(
@@ -129,6 +131,7 @@ class SesionCuentaTests(TestCase):
         self.assertRedirects(respuesta_ingreso, reverse('catalogo'))
         self.assertContains(respuesta_ingreso, 'Hola, Ana Pérez')
         self.assertContains(respuesta_ingreso, 'Salir')
+        self.assertContains(respuesta_ingreso, reverse('mis_encargos'))
         self.assertNotContains(respuesta_ingreso, 'Registrarse')
 
         respuesta_salida = self.client.post(reverse('logout'), follow=True)
@@ -137,6 +140,109 @@ class SesionCuentaTests(TestCase):
         self.assertContains(respuesta_salida, 'Entrar')
         self.assertContains(respuesta_salida, 'Registrarse')
         self.assertNotContains(respuesta_salida, 'Hola, Ana Pérez')
+
+
+class MisEncargosTests(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user(
+            username='ana',
+            first_name='Ana Pérez',
+            email='ana@example.com',
+            password='UnaClaveSegura!482',
+        )
+        otro_usuario = User.objects.create_user(
+            username='otra',
+            first_name='Otra Persona',
+            email='otra@example.com',
+            password='OtraClaveSegura!482',
+        )
+        linea_productos = linea.objects.create(nombre='Tortas')
+        self.producto = producto.objects.create(
+            nombre='Torta de frutilla',
+            linea=linea_productos,
+            descripcion='Torta fresca.',
+            precio='18000.00',
+            stock=3,
+            porcion='8 porciones',
+        )
+        producto_ajeno = producto.objects.create(
+            nombre='Torta de chocolate',
+            linea=linea_productos,
+            descripcion='Torta de chocolate.',
+            precio='22000.00',
+            stock=2,
+            porcion='8 porciones',
+        )
+        self.fecha_retiro = timezone.localdate() + timedelta(days=2)
+        self.antiguo = encargo.objects.create(
+            usuario=self.usuario,
+            nombre=self.usuario.get_full_name(),
+            correo=self.usuario.email,
+            fecha_retiro=self.fecha_retiro,
+            producto=self.producto,
+            cantidad=1,
+            precio_unitario='15000.00',
+        )
+        self.reciente = encargo.objects.create(
+            usuario=self.usuario,
+            nombre=self.usuario.get_full_name(),
+            correo=self.usuario.email,
+            fecha_retiro=self.fecha_retiro,
+            producto=self.producto,
+            cantidad=2,
+            precio_unitario='18000.00',
+        )
+        self.ajeno = encargo.objects.create(
+            usuario=otro_usuario,
+            nombre=otro_usuario.get_full_name(),
+            correo=otro_usuario.email,
+            fecha_retiro=self.fecha_retiro,
+            producto=producto_ajeno,
+            cantidad=1,
+            precio_unitario='22000.00',
+        )
+        ahora = timezone.now()
+        encargo.objects.filter(pk=self.antiguo.pk).update(
+            creado=ahora - timedelta(days=2)
+        )
+        encargo.objects.filter(pk=self.reciente.pk).update(
+            creado=ahora - timedelta(days=1)
+        )
+        encargo.objects.filter(pk=self.ajeno.pk).update(
+            creado=ahora,
+        )
+
+    def test_lista_solo_encargos_propios_del_mas_reciente_al_antiguo(self):
+        self.client.force_login(self.usuario)
+
+        response = self.client.get(reverse('mis_encargos'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context['encargos']),
+            [self.reciente, self.antiguo],
+        )
+        self.assertContains(response, str(self.reciente.codigo))
+        self.assertContains(response, self.producto.nombre)
+        self.assertContains(response, '<td>2</td>', html=True)
+        self.assertContains(
+            response,
+            self.fecha_retiro.strftime('%d/%m/%Y'),
+        )
+        self.assertContains(response, 'CLP $36.000')
+        self.assertContains(response, 'CLP $15.000')
+        self.assertNotContains(response, str(self.ajeno.codigo))
+        self.assertNotContains(response, 'Torta de chocolate')
+
+    def test_mis_encargos_requiere_iniciar_sesion(self):
+        response = self.client.get(reverse('mis_encargos'))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urlparse(response.url).path, reverse('login'))
+        self.assertEqual(
+            parse_qs(urlparse(response.url).query).get('next'),
+            [reverse('mis_encargos')],
+        )
 
 
 class CatalogoTests(TestCase):
@@ -333,21 +439,23 @@ class CatalogoTests(TestCase):
 
     def test_formulario_muestra_stock_disponible_si_cantidad_se_excede(self):
         self.iniciar_sesion()
+        self.disponible.stock = 2
+        self.disponible.save(update_fields=['stock'])
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
                 'fecha_retiro': (
                     timezone.localdate() + timedelta(days=1)
                 ).isoformat(),
-                'cantidad': 4,
+                'cantidad': 3,
             },
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Solo hay 3 unidades disponibles.')
+        self.assertContains(response, 'Solo hay 2 unidades disponibles.')
         self.assertFalse(encargo.objects.exists())
 
-    def test_formulario_acepta_cantidad_mayor_a_tres_si_hay_stock(self):
+    def test_formulario_rechaza_mas_de_tres_aunque_haya_stock(self):
         self.iniciar_sesion()
         self.disponible.stock = 5
         self.disponible.save(update_fields=['stock'])
@@ -360,13 +468,34 @@ class CatalogoTests(TestCase):
                 ).isoformat(),
                 'cantidad': 4,
             },
-            follow=True,
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Comprobante de encargo')
+        self.assertContains(
+            response,
+            'La cantidad máxima por encargo es 3 unidades.',
+        )
+        self.assertFalse(encargo.objects.exists())
         self.disponible.refresh_from_db()
-        self.assertEqual(self.disponible.stock, 1)
+        self.assertEqual(self.disponible.stock, 5)
+
+    def test_modelo_rechaza_mas_de_tres_unidades(self):
+        encargo_invalido = encargo(
+            usuario=self.usuario,
+            nombre=self.usuario.get_full_name(),
+            correo=self.usuario.email,
+            fecha_retiro=timezone.localdate() + timedelta(days=1),
+            producto=self.disponible,
+            cantidad=4,
+        )
+
+        with self.assertRaises(ValidationError) as error:
+            encargo_invalido.full_clean()
+
+        self.assertIn(
+            'La cantidad máxima por encargo es 3 unidades.',
+            error.exception.message_dict['cantidad'],
+        )
 
     def test_encargo_agota_stock_y_bloquea_nuevos_pedidos(self):
         self.iniciar_sesion()

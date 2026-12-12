@@ -65,6 +65,9 @@ a {
 
 nav {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
     gap: 30px;
     color: var(--muted);
     font-size: 13px;
@@ -639,6 +642,61 @@ h2,
     padding-left: 18px;
     color: #a22;
     font-size: 13px;
+}
+
+.orders-section {
+    min-height: 65vh;
+    padding: 48px 6vw;
+    background: var(--cream);
+}
+
+.orders-container {
+    width: min(100%, 1180px);
+    margin: 0 auto;
+}
+
+.orders-container h1 {
+    margin-bottom: 24px;
+    font-size: clamp(30px, 5vw, 42px);
+}
+
+.orders-table-wrapper {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+}
+
+.orders-table {
+    width: 100%;
+    min-width: 700px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.orders-table th,
+.orders-table td {
+    padding: 15px 18px;
+    border-bottom: 1px solid var(--line);
+}
+
+.orders-table th {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.orders-table td {
+    font-size: 13px;
+}
+
+.orders-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.orders-empty {
+    margin-bottom: 20px;
+    color: var(--muted);
 }
 
 .receipt-details {

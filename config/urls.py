@@ -38,6 +38,7 @@ urlpatterns = [
         name='logout',
     ),
     path('cuenta/crear/', views.registro, name='registro'),
+    path('cuenta/encargos/', views.mis_encargos, name='mis_encargos'),
     path('', views.catalogo, name='catalogo'),
     path(
         'pastel/<int:producto_id>/',

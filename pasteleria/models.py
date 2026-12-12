@@ -60,15 +60,20 @@ class encargo(models.Model):
                 'La fecha de retiro no puede ser anterior a hoy.'
             )
 
-        if self.cantidad is not None and self.cantidad < 1:
-            errores['cantidad'] = 'La cantidad debe ser al menos 1 unidad.'
-
-        if (
-            self.producto_id
-            and self.cantidad is not None
-            and self.producto.stock < self.cantidad
-        ):
-            errores['cantidad'] = 'No hay suficiente stock disponible.'
+        if self.cantidad is not None:
+            if self.cantidad < 1:
+                errores['cantidad'] = (
+                    'La cantidad debe ser al menos 1 unidad.'
+                )
+            elif self.cantidad > 3:
+                errores['cantidad'] = (
+                    'La cantidad máxima por encargo es 3 unidades.'
+                )
+            elif (
+                self.producto_id
+                and self.producto.stock < self.cantidad
+            ):
+                errores['cantidad'] = 'No hay suficiente stock disponible.'
 
         if errores:
             raise ValidationError(errores)

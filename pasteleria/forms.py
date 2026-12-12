@@ -43,6 +43,12 @@ class EncargoForm(forms.ModelForm):
     cantidad = forms.IntegerField(
         initial=1,
         label='Cantidad de unidades',
+        min_value=1,
+        max_value=3,
+        error_messages={
+            'min_value': 'La cantidad debe ser al menos 1 unidad.',
+            'max_value': 'La cantidad máxima por encargo es 3 unidades.',
+        },
     )
 
     def __init__(self, *args, producto=None, **kwargs):
@@ -52,10 +58,6 @@ class EncargoForm(forms.ModelForm):
     def clean_cantidad(self):
         cantidad = self.cleaned_data['cantidad']
 
-        if cantidad < 1:
-            raise forms.ValidationError(
-                'La cantidad debe ser al menos 1 unidad.'
-            )
         if self.producto and cantidad > self.producto.stock:
             raise forms.ValidationError(
                 f'Solo hay {self.producto.stock} unidades disponibles.'

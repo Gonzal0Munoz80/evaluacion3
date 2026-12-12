@@ -1,0 +1,50 @@
+{% extends "pasteleria/base.html" %}
+{% load clp %}
+
+{% block title %}Mis encargos | Dulce Encanto{% endblock %}
+
+{% block content %}
+    <main class="orders-section">
+        <div class="orders-container">
+            <p class="eyebrow">Tu historial</p>
+            <h1>Mis encargos</h1>
+            {% if encargos %}
+                <div class="orders-table-wrapper">
+                    <table class="orders-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Código</th>
+                                <th scope="col">Producto</th>
+                                <th scope="col">Cantidad</th>
+                                <th scope="col">Fecha de retiro</th>
+                                <th scope="col">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for encargo in encargos %}
+                                <tr>
+                                    <td>{{ encargo.codigo }}</td>
+                                    <td>{{ encargo.producto.nombre }}</td>
+                                    <td>{{ encargo.cantidad }}</td>
+                                    <td>
+                                        {% if encargo.fecha_retiro %}
+                                            {{ encargo.fecha_retiro|date:"d/m/Y" }}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                    <td>CLP ${{ encargo.total|clp }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="orders-empty">Todavía no tienes encargos.</p>
+                <a class="button button-primary" href="{% url 'catalogo' %}">
+                    Explorar catálogo
+                </a>
+            {% endif %}
+        </div>
+    </main>
+{% endblock %}

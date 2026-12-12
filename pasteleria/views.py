@@ -129,6 +129,20 @@ def crear_encargo(request, producto_id):
     )
 
 
+@login_required(login_url='login')
+def mis_encargos(request):
+    encargos_usuario = (
+        encargo.objects.filter(usuario=request.user)
+        .select_related('producto')
+        .order_by('-creado', '-pk')
+    )
+    return render(
+        request,
+        'pasteleria/mis_encargos.html',
+        {'encargos': encargos_usuario},
+    )
+
+
 def comprobante_encargo(request, codigo):
     encargo_actual = get_object_or_404(
         encargo.objects.select_related('producto'),
