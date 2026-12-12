@@ -41,7 +41,7 @@ class encargo(models.Model):
         null=True,
         blank=True,
     )
-    nombre = models.CharField(max_length=100)
+    nombre = models.CharField(max_length=150)
     correo = models.EmailField()
     telefono = models.CharField(max_length=20, blank=True)
     fecha_retiro = models.DateField(null=True, verbose_name='Fecha de retiro')

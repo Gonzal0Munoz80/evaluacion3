@@ -1,10 +1,11 @@
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import EncargoForm, RegistroUsuarioForm
 from .models import encargo, linea, producto
+from .services import descontar_stock
 
 
 def registro(request):
@@ -88,10 +89,10 @@ def crear_encargo(request, producto_id):
         if form.is_valid():
             cantidad = form.cleaned_data['cantidad']
             with transaction.atomic():
-                stock_actualizado = producto.objects.filter(
-                    pk=producto_actual.pk,
-                    stock__gte=cantidad,
-                ).update(stock=F('stock') - cantidad)
+                stock_actualizado = descontar_stock(
+                    producto_actual.pk,
+                    cantidad,
+                )
 
                 if stock_actualizado:
                     nuevo_encargo = form.save(commit=False)

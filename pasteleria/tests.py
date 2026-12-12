@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import AccessToken
 
 from .models import encargo, linea, producto
 
@@ -360,7 +361,6 @@ class ApiCatalogoPublicaTests(APITestCase):
             (reverse('linea-list'), 'post'),
             (reverse('producto-list'), 'post'),
             (reverse('producto-detail', args=[self.disponible.pk]), 'put'),
-            (reverse('producto-detail', args=[self.disponible.pk]), 'patch'),
             (reverse('producto-detail', args=[self.disponible.pk]), 'delete'),
         )
 
@@ -372,6 +372,290 @@ class ApiCatalogoPublicaTests(APITestCase):
                     format='json',
                 )
                 self.assertEqual(response.status_code, 405)
+
+
+class ApiPrivadaTests(APITestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user(
+            username='ana',
+            first_name='Ana Pérez',
+            email='ana@example.com',
+            password='UnaClaveSegura!482',
+        )
+        self.otro_usuario = User.objects.create_user(
+            username='otra',
+            first_name='Otra Persona',
+            email='otra@example.com',
+            password='OtraClaveSegura!482',
+        )
+        self.staff = User.objects.create_user(
+            username='staff',
+            first_name='Personal',
+            email='staff@example.com',
+            password='StaffClave!482',
+            is_staff=True,
+        )
+        self.linea = linea.objects.create(nombre='Tortas')
+        self.disponible = producto.objects.create(
+            nombre='Torta de frutilla',
+            linea=self.linea,
+            descripcion='Torta fresca.',
+            precio='18000.00',
+            stock=3,
+            porcion='8 porciones',
+        )
+        self.agotado = producto.objects.create(
+            nombre='Torta agotada',
+            linea=self.linea,
+            descripcion='Sin stock.',
+            precio='16000.00',
+            stock=0,
+            porcion='8 porciones',
+        )
+        self.oculto = producto.objects.create(
+            nombre='Torta oculta',
+            linea=self.linea,
+            descripcion='No publicada.',
+            precio='14000.00',
+            stock=2,
+            porcion='6 porciones',
+            visible_en_catalogo=False,
+        )
+
+    def obtener_token(self, usuario=None, password='UnaClaveSegura!482'):
+        usuario = usuario or self.usuario
+        response = self.client.post(
+            reverse('token_obtain_pair'),
+            {'username': usuario.username, 'password': password},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {response.data['access']}"
+        )
+        return response.data
+
+    def crear_encargo(self, usuario, producto_actual=None):
+        return encargo.objects.create(
+            usuario=usuario,
+            nombre=usuario.get_full_name(),
+            correo=usuario.email,
+            producto=producto_actual or self.disponible,
+            cantidad=1,
+            fecha_retiro=timezone.localdate() + timedelta(days=1),
+            precio_unitario=(producto_actual or self.disponible).precio,
+        )
+
+    def test_token_de_acceso_dura_30_minutos_y_se_puede_renovar(self):
+        tokens = self.obtener_token()
+
+        access_token = AccessToken(tokens['access'])
+        self.assertEqual(access_token['exp'] - access_token['iat'], 1800)
+
+        response = self.client.post(
+            reverse('token_refresh'),
+            {'refresh': tokens['refresh']},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('access', response.data)
+
+    def test_rutas_privadas_rechazan_sin_token_o_con_token_vencido(self):
+        encargo_propio = self.crear_encargo(self.usuario)
+        response = self.client.get(reverse('encargo-list'))
+        self.assertEqual(response.status_code, 401)
+
+        response = self.client.get(
+            reverse('encargo-detail', args=[encargo_propio.pk])
+        )
+        self.assertEqual(response.status_code, 401)
+
+        response = self.client.post(
+            reverse('encargo-list'),
+            {},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 401)
+
+        expired_token = AccessToken.for_user(self.usuario)
+        expired_token.set_exp(lifetime=timedelta(seconds=-1))
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f'Bearer {expired_token}',
+        )
+
+        response = self.client.get(reverse('encargo-list'))
+        self.assertEqual(response.status_code, 401)
+        response = self.client.get(
+            reverse('encargo-detail', args=[encargo_propio.pk])
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_encargos_listados_y_detallados_solo_pertenecen_al_usuario(self):
+        propio = self.crear_encargo(self.usuario)
+        ajeno = self.crear_encargo(self.otro_usuario)
+        self.obtener_token()
+
+        response_lista = self.client.get(reverse('encargo-list'))
+        self.assertEqual(response_lista.status_code, 200)
+        self.assertEqual(
+            [item['id'] for item in response_lista.data],
+            [propio.pk],
+        )
+
+        response_propio = self.client.get(
+            reverse('encargo-detail', args=[propio.pk])
+        )
+        self.assertEqual(response_propio.status_code, 200)
+
+        response_ajeno = self.client.get(
+            reverse('encargo-detail', args=[ajeno.pk])
+        )
+        self.assertEqual(response_ajeno.status_code, 404)
+
+    def test_api_crea_encargo_desde_token_y_descuenta_stock(self):
+        self.obtener_token()
+        response = self.client.post(
+            reverse('encargo-list'),
+            {
+                'producto': self.disponible.pk,
+                'cantidad': 2,
+                'fecha_retiro': (
+                    timezone.localdate() + timedelta(days=1)
+                ).isoformat(),
+                'usuario': self.otro_usuario.pk,
+                'nombre': 'Nombre falsificado',
+                'correo': 'falso@example.com',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        nuevo_encargo = encargo.objects.get(codigo=response.data['codigo'])
+        self.assertEqual(nuevo_encargo.usuario, self.usuario)
+        self.assertEqual(nuevo_encargo.nombre, self.usuario.get_full_name())
+        self.assertEqual(nuevo_encargo.correo, self.usuario.email)
+        self.assertEqual(response.data['total'], '36000.00')
+        self.disponible.refresh_from_db()
+        self.assertEqual(self.disponible.stock, 1)
+
+    def test_api_rechaza_encargos_fuera_de_reglas_con_400(self):
+        self.obtener_token()
+        fecha_futura = (
+            timezone.localdate() + timedelta(days=1)
+        ).isoformat()
+        url_encargos = reverse('encargo-list')
+
+        response = self.client.post(
+            url_encargos,
+            {
+                'producto': self.disponible.pk,
+                'cantidad': 4,
+                'fecha_retiro': fecha_futura,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(
+            'La cantidad máxima por encargo es 3 unidades.',
+            response.data['cantidad'][0],
+        )
+
+        response = self.client.post(
+            url_encargos,
+            {
+                'producto': self.disponible.pk,
+                'cantidad': 0,
+                'fecha_retiro': fecha_futura,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('La cantidad debe ser al menos 1 unidad.', response.data['cantidad'][0])
+
+        self.disponible.stock = 2
+        self.disponible.save(update_fields=['stock'])
+        response = self.client.post(
+            url_encargos,
+            {
+                'producto': self.disponible.pk,
+                'cantidad': 3,
+                'fecha_retiro': fecha_futura,
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Solo hay 2 unidades disponibles.', response.data['cantidad'][0])
+
+        response = self.client.post(
+            url_encargos,
+            {
+                'producto': self.disponible.pk,
+                'cantidad': 1,
+                'fecha_retiro': (
+                    timezone.localdate() - timedelta(days=1)
+                ).isoformat(),
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(
+            'La fecha de retiro no puede ser anterior a hoy.',
+            response.data['fecha_retiro'][0],
+        )
+
+        for producto_no_disponible in (self.agotado, self.oculto):
+            with self.subTest(producto=producto_no_disponible.nombre):
+                response = self.client.post(
+                    url_encargos,
+                    {
+                        'producto': producto_no_disponible.pk,
+                        'cantidad': 1,
+                        'fecha_retiro': fecha_futura,
+                    },
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    response.data['producto'][0],
+                    'El producto no está disponible.',
+                )
+
+        self.assertFalse(encargo.objects.exists())
+
+    def test_patch_producto_solo_permite_staff_con_jwt(self):
+        url = reverse('producto-detail', args=[self.disponible.pk])
+        response_sin_token = self.client.patch(
+            url,
+            {'stock': 8},
+            format='json',
+        )
+        self.assertEqual(response_sin_token.status_code, 401)
+
+        self.obtener_token()
+        response_usuario = self.client.patch(
+            url,
+            {'stock': 8},
+            format='json',
+        )
+        self.assertEqual(response_usuario.status_code, 403)
+
+        self.obtener_token(self.staff, password='StaffClave!482')
+        response_staff = self.client.patch(
+            reverse('producto-detail', args=[self.oculto.pk]),
+            {
+                'precio': '24000.00',
+                'stock': 5,
+                'visible_en_catalogo': True,
+            },
+            format='json',
+        )
+
+        self.assertEqual(response_staff.status_code, 200)
+        self.oculto.refresh_from_db()
+        self.assertEqual(self.oculto.precio, 24000)
+        self.assertEqual(self.oculto.stock, 5)
+        self.assertTrue(self.oculto.visible_en_catalogo)
 
 
 class CatalogoTests(TestCase):
