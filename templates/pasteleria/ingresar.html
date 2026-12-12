@@ -1,0 +1,23 @@
+{% extends "pasteleria/base.html" %}
+
+{% block title %}Iniciar sesión | Dulce Encanto{% endblock %}
+
+{% block content %}
+    <main class="order-section">
+        <section class="order-card">
+            <p class="eyebrow">Qué bueno verte</p>
+            <h1>Iniciar sesión</h1>
+            <p>Ingresa con tu nombre de usuario y contraseña.</p>
+            <form method="post">
+                {% csrf_token %}
+                {{ form.as_p }}
+                {% if next %}
+                    <input type="hidden" name="next" value="{{ next }}">
+                {% endif %}
+                <button class="button button-primary" type="submit">
+                    Entrar
+                </button>
+            </form>
+        </section>
+    </main>
+{% endblock %}

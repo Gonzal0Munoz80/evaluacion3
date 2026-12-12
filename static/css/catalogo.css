@@ -75,6 +75,23 @@ nav a:hover,
     color: var(--rose-dark);
 }
 
+.nav-logout-form {
+    margin: 0;
+}
+
+.nav-logout-button {
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+}
+
+.nav-logout-button:hover {
+    color: var(--rose-dark);
+}
+
 .hero {
     display: grid;
     min-height: 490px;

@@ -16,6 +16,7 @@ Including another URLconf
 """
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth import views as auth_views
 from django.conf.urls.static import static
 from django.urls import path
 
@@ -23,6 +24,19 @@ from pasteleria import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path(
+        'cuenta/entrar/',
+        auth_views.LoginView.as_view(
+            template_name='pasteleria/ingresar.html',
+            next_page='catalogo',
+        ),
+        name='login',
+    ),
+    path(
+        'cuenta/salir/',
+        auth_views.LogoutView.as_view(next_page='catalogo'),
+        name='logout',
+    ),
     path('cuenta/crear/', views.registro, name='registro'),
     path('', views.catalogo, name='catalogo'),
     path(

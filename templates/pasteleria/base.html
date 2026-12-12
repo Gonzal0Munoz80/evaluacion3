@@ -15,9 +15,18 @@
             <span>Dulce Encanto</span>
         </a>
         <nav aria-label="Navegación principal">
+            {% if user.is_authenticated %}
+                <span>Hola, {{ user.first_name|default:user.username }}</span>
+                <form class="nav-logout-form" method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button class="nav-logout-button" type="submit">Salir</button>
+                </form>
+            {% else %}
+                <a href="{% url 'login' %}">Entrar</a>
+                <a href="{% url 'registro' %}">Registrarse</a>
+            {% endif %}
             {% block header_navigation %}
                 <a href="{% url 'catalogo' %}">Catálogo</a>
-                <a href="{% url 'registro' %}">Crear cuenta</a>
             {% endblock %}
         </nav>
     </header>

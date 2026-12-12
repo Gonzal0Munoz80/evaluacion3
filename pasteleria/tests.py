@@ -85,6 +85,43 @@ class RegistroUsuarioTests(TestCase):
         self.assertFalse(User.objects.exists())
 
 
+class SesionCuentaTests(TestCase):
+    def setUp(self):
+        self.usuario = User.objects.create_user(
+            username='ana',
+            first_name='Ana Pérez',
+            email='ana@example.com',
+            password='UnaClaveSegura!482',
+        )
+
+    def test_iniciar_y_cerrar_sesion_actualiza_el_menu(self):
+        respuesta_anonima = self.client.get(reverse('catalogo'))
+        self.assertContains(respuesta_anonima, reverse('login'))
+        self.assertContains(respuesta_anonima, reverse('registro'))
+        self.assertNotContains(respuesta_anonima, 'Hola, Ana Pérez')
+
+        respuesta_ingreso = self.client.post(
+            reverse('login'),
+            {
+                'username': 'ana',
+                'password': 'UnaClaveSegura!482',
+            },
+            follow=True,
+        )
+
+        self.assertRedirects(respuesta_ingreso, reverse('catalogo'))
+        self.assertContains(respuesta_ingreso, 'Hola, Ana Pérez')
+        self.assertContains(respuesta_ingreso, 'Salir')
+        self.assertNotContains(respuesta_ingreso, 'Registrarse')
+
+        respuesta_salida = self.client.post(reverse('logout'), follow=True)
+
+        self.assertRedirects(respuesta_salida, reverse('catalogo'))
+        self.assertContains(respuesta_salida, 'Entrar')
+        self.assertContains(respuesta_salida, 'Registrarse')
+        self.assertNotContains(respuesta_salida, 'Hola, Ana Pérez')
+
+
 class CatalogoTests(TestCase):
     def setUp(self):
         self.linea = linea.objects.create(nombre='Tortas')
