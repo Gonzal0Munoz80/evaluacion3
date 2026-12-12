@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -72,6 +73,7 @@ def detalle_producto(request, producto_id):
     )
 
 
+@login_required(login_url='login')
 def crear_encargo(request, producto_id):
     producto_actual = get_object_or_404(
         producto,

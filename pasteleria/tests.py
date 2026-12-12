@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -124,6 +125,12 @@ class SesionCuentaTests(TestCase):
 
 class CatalogoTests(TestCase):
     def setUp(self):
+        self.usuario = User.objects.create_user(
+            username='comprador',
+            first_name='Ana Pérez',
+            email='ana@example.com',
+            password='UnaClaveSegura!482',
+        )
         self.linea = linea.objects.create(nombre='Tortas')
         self.disponible = producto.objects.create(
             nombre='Torta de frutilla',
@@ -141,6 +148,9 @@ class CatalogoTests(TestCase):
             stock=0,
             porcion='10 porciones',
         )
+
+    def iniciar_sesion(self):
+        self.client.force_login(self.usuario)
 
     def test_catalogo_muestra_productos(self):
         response = self.client.get(reverse('catalogo'))
@@ -203,6 +213,7 @@ class CatalogoTests(TestCase):
         self.assertContains(response, 'site-footer')
 
     def test_producto_disponible_abre_formulario_de_encargo(self):
+        self.iniciar_sesion()
         response = self.client.get(
             reverse('crear_encargo', args=[self.disponible.pk])
         )
@@ -210,7 +221,56 @@ class CatalogoTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Encargar Torta de frutilla')
 
+    def test_encargar_requiere_sesion_y_retorna_al_producto_tras_ingresar(self):
+        url_encargo = reverse('crear_encargo', args=[self.disponible.pk])
+
+        respuesta_anonima = self.client.get(url_encargo)
+        self.assertEqual(respuesta_anonima.status_code, 302)
+        self.assertEqual(urlparse(respuesta_anonima.url).path, reverse('login'))
+        self.assertEqual(
+            parse_qs(urlparse(respuesta_anonima.url).query).get('next'),
+            [url_encargo],
+        )
+
+        respuesta_post_anonimo = self.client.post(
+            url_encargo,
+            {
+                'nombre': 'Ana Pérez',
+                'correo': 'ana@example.com',
+                'telefono': '+56912345678',
+                'fecha_retiro': (
+                    timezone.localdate() + timedelta(days=1)
+                ).isoformat(),
+                'cantidad': 1,
+            },
+        )
+        self.assertEqual(respuesta_post_anonimo.status_code, 302)
+        self.assertEqual(
+            parse_qs(urlparse(respuesta_post_anonimo.url).query).get('next'),
+            [url_encargo],
+        )
+        self.assertFalse(encargo.objects.exists())
+        self.disponible.refresh_from_db()
+        self.assertEqual(self.disponible.stock, 3)
+
+        respuesta_ingreso = self.client.post(
+            reverse('login'),
+            {
+                'username': 'comprador',
+                'password': 'UnaClaveSegura!482',
+                'next': url_encargo,
+            },
+        )
+
+        self.assertRedirects(
+            respuesta_ingreso,
+            url_encargo,
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(self.client.get(url_encargo).status_code, 200)
+
     def test_formulario_crea_encargo_para_producto(self):
+        self.iniciar_sesion()
         fecha_retiro = timezone.localdate() + timedelta(days=1)
         respuesta_post = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
@@ -252,6 +312,7 @@ class CatalogoTests(TestCase):
         self.assertEqual(encargo.objects.count(), 1)
 
     def test_formulario_muestra_stock_disponible_si_cantidad_se_excede(self):
+        self.iniciar_sesion()
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
@@ -270,6 +331,7 @@ class CatalogoTests(TestCase):
         self.assertFalse(encargo.objects.exists())
 
     def test_formulario_acepta_cantidad_mayor_a_tres_si_hay_stock(self):
+        self.iniciar_sesion()
         self.disponible.stock = 5
         self.disponible.save(update_fields=['stock'])
 
@@ -293,6 +355,7 @@ class CatalogoTests(TestCase):
         self.assertEqual(self.disponible.stock, 1)
 
     def test_encargo_agota_stock_y_bloquea_nuevos_pedidos(self):
+        self.iniciar_sesion()
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
@@ -317,6 +380,7 @@ class CatalogoTests(TestCase):
         self.assertEqual(respuesta_sin_stock.status_code, 404)
 
     def test_producto_agotado_no_puede_encargarse(self):
+        self.iniciar_sesion()
         response = self.client.get(
             reverse('crear_encargo', args=[self.agotado.pk]),
             follow=True,
@@ -326,6 +390,7 @@ class CatalogoTests(TestCase):
         self.assertFalse(encargo.objects.exists())
 
     def test_fecha_de_retiro_es_obligatoria(self):
+        self.iniciar_sesion()
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
@@ -362,6 +427,7 @@ class CatalogoTests(TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_formulario_valida_que_fecha_retiro_no_sea_pasada(self):
+        self.iniciar_sesion()
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
