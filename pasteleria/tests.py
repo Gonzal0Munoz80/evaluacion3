@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APITestCase
 
 from .models import encargo, linea, producto
 
@@ -243,6 +244,134 @@ class MisEncargosTests(TestCase):
             parse_qs(urlparse(response.url).query).get('next'),
             [reverse('mis_encargos')],
         )
+
+
+class ApiCatalogoPublicaTests(APITestCase):
+    def setUp(self):
+        self.linea_tortas = linea.objects.create(nombre='Tortas')
+        self.linea_kuchenes = linea.objects.create(nombre='Kuchenes')
+        self.disponible = producto.objects.create(
+            nombre='Torta de frutilla',
+            linea=self.linea_tortas,
+            descripcion='Torta de frutilla fresca.',
+            precio='18000.00',
+            stock=3,
+            porcion='8 porciones',
+            imagen='productos/torta-frutilla.jpg',
+        )
+        self.agotado = producto.objects.create(
+            nombre='Torta agotada',
+            linea=self.linea_tortas,
+            descripcion='Sin stock.',
+            precio='16000.00',
+            stock=0,
+            porcion='8 porciones',
+        )
+        self.oculto = producto.objects.create(
+            nombre='Torta oculta',
+            linea=self.linea_tortas,
+            descripcion='No publicada.',
+            precio='14000.00',
+            stock=2,
+            porcion='6 porciones',
+            visible_en_catalogo=False,
+        )
+        self.otro_producto = producto.objects.create(
+            nombre='Kuchen de manzana',
+            linea=self.linea_kuchenes,
+            descripcion='Kuchen casero.',
+            precio='12000.00',
+            stock=2,
+            porcion='6 porciones',
+        )
+
+    def test_lineas_se_consultan_sin_autenticacion(self):
+        response = self.client.get(reverse('linea-list'))
+
+        self.assertEqual(response.status_code, 200)
+        nombres_lineas = {item['nombre'] for item in response.data}
+        self.assertTrue({'Tortas', 'Kuchenes'}.issubset(nombres_lineas))
+
+    def test_productos_disponibles_exponen_campos_y_url_completa_de_imagen(self):
+        response = self.client.get(reverse('producto-list'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)
+        torta = next(
+            item for item in response.data
+            if item['id'] == self.disponible.pk
+        )
+        self.assertEqual(torta['linea'], 'Tortas')
+        self.assertEqual(torta['precio'], '18000.00')
+        self.assertEqual(torta['stock'], 3)
+        self.assertFalse(torta['agotado'])
+        self.assertEqual(
+            torta['imagen'],
+            'http://testserver/media/productos/torta-frutilla.jpg',
+        )
+        self.assertNotIn(
+            self.agotado.pk,
+            [item['id'] for item in response.data],
+        )
+        self.assertNotIn(
+            self.oculto.pk,
+            [item['id'] for item in response.data],
+        )
+
+    def test_productos_se_filtran_por_linea_y_nombre_a_la_vez(self):
+        response = self.client.get(
+            reverse('producto-list'),
+            {'linea': self.linea_tortas.pk, 'buscar': 'FRUTILLA'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item['id'] for item in response.data],
+            [self.disponible.pk],
+        )
+
+    def test_detalle_solo_devuelve_producto_visible_con_stock(self):
+        response = self.client.get(
+            reverse('producto-detail', args=[self.disponible.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['linea'], 'Tortas')
+
+        for producto_no_disponible in (
+            self.agotado,
+            self.oculto,
+        ):
+            with self.subTest(producto=producto_no_disponible.nombre):
+                response = self.client.get(
+                    reverse(
+                        'producto-detail',
+                        args=[producto_no_disponible.pk],
+                    )
+                )
+                self.assertEqual(response.status_code, 404)
+
+        response = self.client.get(
+            reverse('producto-detail', args=[9999])
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_rutas_publicas_rechazan_metodos_de_escritura_sin_token(self):
+        rutas = (
+            (reverse('linea-list'), 'post'),
+            (reverse('producto-list'), 'post'),
+            (reverse('producto-detail', args=[self.disponible.pk]), 'put'),
+            (reverse('producto-detail', args=[self.disponible.pk]), 'patch'),
+            (reverse('producto-detail', args=[self.disponible.pk]), 'delete'),
+        )
+
+        for url, metodo in rutas:
+            with self.subTest(url=url, metodo=metodo):
+                response = getattr(self.client, metodo)(
+                    url,
+                    {},
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 405)
 
 
 class CatalogoTests(TestCase):
