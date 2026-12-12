@@ -143,10 +143,12 @@ def mis_encargos(request):
     )
 
 
+@login_required(login_url='login')
 def comprobante_encargo(request, codigo):
     encargo_actual = get_object_or_404(
         encargo.objects.select_related('producto'),
         codigo=codigo,
+        usuario=request.user,
     )
     return render(
         request,

@@ -437,6 +437,48 @@ class CatalogoTests(TestCase):
         self.client.get(respuesta_post['Location'])
         self.assertEqual(encargo.objects.count(), 1)
 
+    def test_comprobante_de_otro_usuario_responde_404(self):
+        otro_usuario = User.objects.create_user(
+            username='otra-persona',
+            first_name='Otra Persona',
+            email='otra@example.com',
+            password='OtraClaveSegura!482',
+        )
+        encargo_ajeno = encargo.objects.create(
+            usuario=otro_usuario,
+            nombre=otro_usuario.get_full_name(),
+            correo=otro_usuario.email,
+            producto=self.disponible,
+            fecha_retiro=timezone.localdate() + timedelta(days=1),
+            cantidad=1,
+            precio_unitario=self.disponible.precio,
+        )
+        self.iniciar_sesion()
+
+        response = self.client.get(
+            reverse('comprobante_encargo', args=[encargo_ajeno.codigo])
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_comprobante_requiere_iniciar_sesion(self):
+        encargo_propio = encargo.objects.create(
+            usuario=self.usuario,
+            nombre=self.usuario.get_full_name(),
+            correo=self.usuario.email,
+            producto=self.disponible,
+            fecha_retiro=timezone.localdate() + timedelta(days=1),
+            cantidad=1,
+            precio_unitario=self.disponible.precio,
+        )
+
+        response = self.client.get(
+            reverse('comprobante_encargo', args=[encargo_propio.codigo])
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urlparse(response.url).path, reverse('login'))
+
     def test_formulario_muestra_stock_disponible_si_cantidad_se_excede(self):
         self.iniciar_sesion()
         self.disponible.stock = 2
