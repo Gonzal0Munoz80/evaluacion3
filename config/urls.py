@@ -23,6 +23,7 @@ from pasteleria import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('cuenta/crear/', views.registro, name='registro'),
     path('', views.catalogo, name='catalogo'),
     path(
         'pastel/<int:producto_id>/',

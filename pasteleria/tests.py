@@ -1,10 +1,88 @@
 from datetime import timedelta
 
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from .models import encargo, linea, producto
+
+
+class RegistroUsuarioTests(TestCase):
+    def test_registra_cuenta_con_correo_obligatorio_y_password_confirmado(self):
+        response = self.client.post(
+            reverse('registro'),
+            {
+                'username': 'ana',
+                'first_name': 'Ana Pérez',
+                'email': 'ana@example.com',
+                'password1': 'UnaClaveSegura!482',
+                'password2': 'UnaClaveSegura!482',
+            },
+        )
+
+        self.assertRedirects(response, reverse('catalogo'))
+        usuario = User.objects.get(username='ana')
+        self.assertEqual(usuario.first_name, 'Ana Pérez')
+        self.assertEqual(usuario.email, 'ana@example.com')
+        self.assertTrue(usuario.check_password('UnaClaveSegura!482'))
+
+    def test_rechaza_correo_duplicado_sin_distinguir_mayusculas(self):
+        User.objects.create_user(
+            username='ana',
+            email='ana@example.com',
+            password='UnaClaveSegura!482',
+        )
+
+        response = self.client.post(
+            reverse('registro'),
+            {
+                'username': 'otra-ana',
+                'first_name': 'Otra Ana',
+                'email': 'ANA@example.com',
+                'password1': 'OtraClaveSegura!482',
+                'password2': 'OtraClaveSegura!482',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'Ya existe una cuenta registrada con este correo electrónico.',
+        )
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_rechaza_passwords_distintas(self):
+        response = self.client.post(
+            reverse('registro'),
+            {
+                'username': 'ana',
+                'first_name': 'Ana',
+                'email': 'ana@example.com',
+                'password1': 'UnaClaveSegura!482',
+                'password2': 'OtraClaveSegura!482',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('password2', response.context['form'].errors)
+        self.assertFalse(User.objects.exists())
+
+    def test_correo_es_obligatorio(self):
+        response = self.client.post(
+            reverse('registro'),
+            {
+                'username': 'ana',
+                'first_name': 'Ana',
+                'email': '',
+                'password1': 'UnaClaveSegura!482',
+                'password2': 'UnaClaveSegura!482',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('email', response.context['form'].errors)
+        self.assertFalse(User.objects.exists())
 
 
 class CatalogoTests(TestCase):

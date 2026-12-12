@@ -2,8 +2,20 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import EncargoForm
+from .forms import EncargoForm, RegistroUsuarioForm
 from .models import encargo, linea, producto
+
+
+def registro(request):
+    if request.method == 'POST':
+        form = RegistroUsuarioForm(request.POST)
+        if form.is_valid():
+            form.save()
+            return redirect('catalogo')
+    else:
+        form = RegistroUsuarioForm()
+
+    return render(request, 'pasteleria/registro.html', {'form': form})
 
 
 def catalogo(request):

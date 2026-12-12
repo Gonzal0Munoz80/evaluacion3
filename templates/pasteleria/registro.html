@@ -1,0 +1,24 @@
+{% extends "pasteleria/base.html" %}
+
+{% block title %}Crear cuenta | Dulce Encanto{% endblock %}
+
+{% block header_navigation %}
+    <a class="text-link" href="{% url 'catalogo' %}">Volver al catálogo</a>
+{% endblock %}
+
+{% block content %}
+    <main class="order-section">
+        <section class="order-card">
+            <p class="eyebrow">Únete a Dulce Encanto</p>
+            <h1>Crear cuenta</h1>
+            <p>Completa tus datos para registrarte.</p>
+            <form method="post">
+                {% csrf_token %}
+                {{ form.as_p }}
+                <button class="button button-primary" type="submit">
+                    Crear cuenta
+                </button>
+            </form>
+        </section>
+    </main>
+{% endblock %}
