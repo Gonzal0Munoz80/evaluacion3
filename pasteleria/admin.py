@@ -86,6 +86,7 @@ class ProductoAdmin(admin.ModelAdmin):
 @admin.register(encargo)
 class EncargoAdmin(admin.ModelAdmin):
     list_display = (
+        'usuario',
         'nombre',
         'correo',
         'telefono',
@@ -94,7 +95,14 @@ class EncargoAdmin(admin.ModelAdmin):
         'total_formateado',
         'fecha_retiro',
     )
-    search_fields = ('nombre', 'correo', 'telefono', 'producto__nombre')
+    search_fields = (
+        'usuario__username',
+        'usuario__first_name',
+        'nombre',
+        'correo',
+        'telefono',
+        'producto__nombre',
+    )
 
     @admin.display(description='Total')
     def total_formateado(self, obj):

@@ -85,6 +85,22 @@ class RegistroUsuarioTests(TestCase):
         self.assertIn('email', response.context['form'].errors)
         self.assertFalse(User.objects.exists())
 
+    def test_nombre_es_obligatorio(self):
+        response = self.client.post(
+            reverse('registro'),
+            {
+                'username': 'ana',
+                'first_name': '',
+                'email': 'ana@example.com',
+                'password1': 'UnaClaveSegura!482',
+                'password2': 'UnaClaveSegura!482',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('first_name', response.context['form'].errors)
+        self.assertFalse(User.objects.exists())
+
 
 class SesionCuentaTests(TestCase):
     def setUp(self):
@@ -220,6 +236,13 @@ class CatalogoTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Encargar Torta de frutilla')
+        self.assertEqual(
+            list(response.context['form'].fields),
+            ['fecha_retiro', 'cantidad'],
+        )
+        self.assertNotContains(response, 'name="nombre"')
+        self.assertNotContains(response, 'name="correo"')
+        self.assertNotContains(response, 'name="telefono"')
 
     def test_encargar_requiere_sesion_y_retorna_al_producto_tras_ingresar(self):
         url_encargo = reverse('crear_encargo', args=[self.disponible.pk])
@@ -235,9 +258,6 @@ class CatalogoTests(TestCase):
         respuesta_post_anonimo = self.client.post(
             url_encargo,
             {
-                'nombre': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'telefono': '+56912345678',
                 'fecha_retiro': (
                     timezone.localdate() + timedelta(days=1)
                 ).isoformat(),
@@ -275,9 +295,6 @@ class CatalogoTests(TestCase):
         respuesta_post = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
-                'nombre': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'telefono': '+56912345678',
                 'fecha_retiro': fecha_retiro.isoformat(),
                 'cantidad': 2,
             },
@@ -285,9 +302,12 @@ class CatalogoTests(TestCase):
 
         self.assertEqual(respuesta_post.status_code, 302)
         nuevo_encargo = encargo.objects.get(
-            nombre='Ana Pérez',
+            usuario=self.usuario,
             producto=self.disponible,
         )
+        self.assertEqual(nuevo_encargo.nombre, self.usuario.get_full_name())
+        self.assertEqual(nuevo_encargo.correo, self.usuario.email)
+        self.assertEqual(nuevo_encargo.telefono, '')
         self.assertRedirects(
             respuesta_post,
             reverse(
@@ -316,9 +336,6 @@ class CatalogoTests(TestCase):
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
-                'nombre': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'telefono': '+56912345678',
                 'fecha_retiro': (
                     timezone.localdate() + timedelta(days=1)
                 ).isoformat(),
@@ -338,9 +355,6 @@ class CatalogoTests(TestCase):
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
-                'nombre': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'telefono': '+56912345678',
                 'fecha_retiro': (
                     timezone.localdate() + timedelta(days=1)
                 ).isoformat(),
@@ -359,9 +373,6 @@ class CatalogoTests(TestCase):
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
-                'nombre': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'telefono': '+56912345678',
                 'fecha_retiro': (
                     timezone.localdate() + timedelta(days=1)
                 ).isoformat(),
@@ -393,11 +404,7 @@ class CatalogoTests(TestCase):
         self.iniciar_sesion()
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
-            {
-                'nombre': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'telefono': '+56912345678',
-            },
+            {},
         )
 
         self.assertEqual(response.status_code, 200)
@@ -431,9 +438,6 @@ class CatalogoTests(TestCase):
         response = self.client.post(
             reverse('crear_encargo', args=[self.disponible.pk]),
             {
-                'nombre': 'Ana Pérez',
-                'correo': 'ana@example.com',
-                'telefono': '+56912345678',
                 'fecha_retiro': (
                     timezone.localdate() - timedelta(days=1)
                 ).isoformat(),

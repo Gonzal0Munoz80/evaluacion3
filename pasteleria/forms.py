@@ -6,6 +6,12 @@ from .models import encargo
 
 
 class RegistroUsuarioForm(UserCreationForm):
+    first_name = forms.CharField(
+        max_length=150,
+        required=True,
+        label='Nombre',
+        widget=forms.TextInput(attrs={'autocomplete': 'given-name'}),
+    )
     email = forms.EmailField(
         required=True,
         label='Correo electrónico',
@@ -58,18 +64,10 @@ class EncargoForm(forms.ModelForm):
 
     class Meta:
         model = encargo
-        fields = ('nombre', 'correo', 'telefono', 'fecha_retiro', 'cantidad')
+        fields = ('fecha_retiro', 'cantidad')
         labels = {
-            'nombre': 'Tu nombre',
-            'correo': 'Correo electrónico',
-            'telefono': 'Teléfono',
             'fecha_retiro': 'Fecha de retiro',
         }
         widgets = {
-            'nombre': forms.TextInput(attrs={'autocomplete': 'name'}),
-            'correo': forms.EmailInput(attrs={'autocomplete': 'email'}),
-            'telefono': forms.TextInput(
-                attrs={'type': 'tel', 'autocomplete': 'tel'}
-            ),
             'fecha_retiro': forms.DateInput(attrs={'type': 'date'}),
         }

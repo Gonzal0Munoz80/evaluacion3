@@ -96,6 +96,11 @@ def crear_encargo(request, producto_id):
                 if stock_actualizado:
                     nuevo_encargo = form.save(commit=False)
                     nuevo_encargo.producto = producto_actual
+                    nuevo_encargo.usuario = request.user
+                    nuevo_encargo.nombre = (
+                        request.user.get_full_name() or request.user.username
+                    )
+                    nuevo_encargo.correo = request.user.email
                     nuevo_encargo.precio_unitario = producto_actual.precio
                     nuevo_encargo.save()
                 else:

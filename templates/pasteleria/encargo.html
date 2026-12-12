@@ -57,10 +57,12 @@
                             <dt>Correo</dt>
                             <dd>{{ encargo_creado.correo }}</dd>
                         </div>
-                        <div>
-                            <dt>Teléfono</dt>
-                            <dd>{{ encargo_creado.telefono }}</dd>
-                        </div>
+                        {% if encargo_creado.telefono %}
+                            <div>
+                                <dt>Teléfono</dt>
+                                <dd>{{ encargo_creado.telefono }}</dd>
+                            </div>
+                        {% endif %}
                     </dl>
                 </section>
                 <div class="receipt-actions">

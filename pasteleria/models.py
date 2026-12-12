@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 import uuid
 import re
@@ -33,9 +34,16 @@ class producto(models.Model):
         return self.nombre
 
 class encargo(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='encargos',
+        null=True,
+        blank=True,
+    )
     nombre = models.CharField(max_length=100)
     correo = models.EmailField()
-    telefono = models.CharField(max_length=20)
+    telefono = models.CharField(max_length=20, blank=True)
     fecha_retiro = models.DateField(null=True, verbose_name='Fecha de retiro')
     producto = models.ForeignKey(producto, on_delete=models.CASCADE)
     cantidad = models.IntegerField(default=1)
