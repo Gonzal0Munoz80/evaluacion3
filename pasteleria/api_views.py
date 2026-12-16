@@ -43,13 +43,14 @@ class ProductoViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):
         return ProductoSerializer
 
     def get_queryset(self):
-        if self.action == 'partial_update':
-            return producto.objects.select_related('linea').all()
-
-        productos = producto.objects.filter(
-            visible_en_catalogo=True,
-            stock__gt=0,
-        ).select_related('linea')
+        usuario = self.request.user
+        es_staff_autenticado = usuario.is_authenticated and usuario.is_staff
+        productos = producto.objects.select_related('linea')
+        if self.action != 'partial_update' and not es_staff_autenticado:
+            productos = productos.filter(
+                visible_en_catalogo=True,
+                stock__gt=0,
+            )
 
         linea_id = self.request.query_params.get('linea', '').strip()
         if linea_id:

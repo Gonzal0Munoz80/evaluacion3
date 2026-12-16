@@ -625,6 +625,10 @@ class ApiPrivadaTests(APITestCase):
 
     def test_patch_producto_solo_permite_staff_con_jwt(self):
         url = reverse('producto-detail', args=[self.disponible.pk])
+        url_producto_oculto = reverse(
+            'producto-detail',
+            args=[self.oculto.pk],
+        )
         response_sin_token = self.client.patch(
             url,
             {'stock': 8},
@@ -641,8 +645,22 @@ class ApiPrivadaTests(APITestCase):
         self.assertEqual(response_usuario.status_code, 403)
 
         self.obtener_token(self.staff, password='StaffClave!482')
+        response_lista_staff = self.client.get(reverse('producto-list'))
+        self.assertEqual(response_lista_staff.status_code, 200)
+        ids_staff = {item['id'] for item in response_lista_staff.data}
+        self.assertIn(self.disponible.pk, ids_staff)
+        self.assertIn(self.agotado.pk, ids_staff)
+        self.assertIn(self.oculto.pk, ids_staff)
+
+        response_detalle_oculto_staff = self.client.get(url_producto_oculto)
+        self.assertEqual(response_detalle_oculto_staff.status_code, 200)
+        self.assertEqual(
+            response_detalle_oculto_staff.data['id'],
+            self.oculto.pk,
+        )
+
         response_staff = self.client.patch(
-            reverse('producto-detail', args=[self.oculto.pk]),
+            url_producto_oculto,
             {
                 'precio': '24000.00',
                 'stock': 5,
@@ -656,6 +674,18 @@ class ApiPrivadaTests(APITestCase):
         self.assertEqual(self.oculto.precio, 24000)
         self.assertEqual(self.oculto.stock, 5)
         self.assertTrue(self.oculto.visible_en_catalogo)
+
+    def test_usuario_normal_solo_ve_productos_disponibles_en_la_api(self):
+        response_publico = self.client.get(reverse('producto-list'))
+        self.assertEqual(response_publico.status_code, 200)
+        ids_publicos = {item['id'] for item in response_publico.data}
+        self.assertEqual(ids_publicos, {self.disponible.pk})
+
+        self.obtener_token()
+        response_usuario = self.client.get(reverse('producto-list'))
+        self.assertEqual(response_usuario.status_code, 200)
+        ids_usuario = {item['id'] for item in response_usuario.data}
+        self.assertEqual(ids_usuario, {self.disponible.pk})
 
 
 class CatalogoTests(TestCase):
