@@ -104,6 +104,22 @@ class RegistroUsuarioTests(TestCase):
         self.assertIn('first_name', response.context['form'].errors)
         self.assertFalse(User.objects.exists())
 
+    def test_rechaza_contrasena_que_no_cumple_validadores_django(self):
+        response = self.client.post(
+            reverse('registro'),
+            {
+                'username': 'ana',
+                'first_name': 'Ana Pérez',
+                'email': 'ana@example.com',
+                'password1': 'password',
+                'password2': 'password',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('password2', response.context['form'].errors)
+        self.assertFalse(User.objects.exists())
+
 
 class SesionCuentaTests(TestCase):
     def setUp(self):

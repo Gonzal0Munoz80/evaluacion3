@@ -11,7 +11,10 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 from datetime import timedelta
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,13 +23,74 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-k&$qbj#6aic_a4l5cwq^be+nl#z7%u$*scertr4db1%g##0crf'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        'Configura DJANGO_SECRET_KEY con una clave secreta segura.'
+    )
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', 'False').strip().lower() in {
+    '1',
+    'true',
+    'yes',
+    'on',
+}
 
-ALLOWED_HOSTS = []
+_local_hosts = ['localhost', '127.0.0.1', '[::1]']
+_configured_hosts = [
+    host.strip()
+    for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',')
+    if host.strip()
+]
+ALLOWED_HOSTS = list(dict.fromkeys(_local_hosts + _configured_hosts))
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip().rstrip('/')
+    for origin in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+
+if not DEBUG:
+    if (
+        SECRET_KEY.startswith('django-insecure-')
+        or len(SECRET_KEY) < 50
+        or len(set(SECRET_KEY)) < 5
+    ):
+        raise ImproperlyConfigured(
+            'DJANGO_SECRET_KEY debe ser una clave aleatoria de al menos '
+            '50 caracteres.'
+        )
+    if not _configured_hosts or '*' in _configured_hosts:
+        raise ImproperlyConfigured(
+            'Configura DJANGO_ALLOWED_HOSTS con los dominios permitidos.'
+        )
+    if not CSRF_TRUSTED_ORIGINS:
+        raise ImproperlyConfigured(
+            'Configura DJANGO_CSRF_TRUSTED_ORIGINS para el dominio HTTPS.'
+        )
+    if any(
+        not origin.startswith('https://')
+        for origin in CSRF_TRUSTED_ORIGINS
+    ):
+        raise ImproperlyConfigured(
+            'Los orígenes CSRF de producción deben usar HTTPS.'
+        )
+
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_SSL_REDIRECT = not DEBUG
+SECURE_HSTS_SECONDS = int(
+    os.environ.get(
+        'DJANGO_SECURE_HSTS_SECONDS',
+        '0' if DEBUG else '31536000',
+    )
+)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+if os.environ.get(
+    'DJANGO_TRUST_X_FORWARDED_PROTO',
+    'False',
+).strip().lower() in {'1', 'true', 'yes', 'on'}:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Application definition
@@ -140,8 +204,29 @@ SIMPLE_JWT = {
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+if DEBUG:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        },
+    }
+else:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': os.environ.get('DJANGO_EMAIL_HOST', ''),
+                'port': int(os.environ.get('DJANGO_EMAIL_PORT', '587')),
+                'username': os.environ.get('DJANGO_EMAIL_USER', ''),
+                'password': os.environ.get('DJANGO_EMAIL_PASSWORD', ''),
+                'use_tls': os.environ.get(
+                    'DJANGO_EMAIL_USE_TLS',
+                    'True',
+                ).strip().lower() in {'1', 'true', 'yes', 'on'},
+                'use_ssl': os.environ.get(
+                    'DJANGO_EMAIL_USE_SSL',
+                    'False',
+                ).strip().lower() in {'1', 'true', 'yes', 'on'},
+            },
+        },
+    }
