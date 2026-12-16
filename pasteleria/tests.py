@@ -359,7 +359,10 @@ class ApiCatalogoPublicaTests(APITestCase):
     def test_rutas_publicas_rechazan_metodos_de_escritura_sin_token(self):
         rutas = (
             (reverse('linea-list'), 'post'),
+            (reverse('linea-list'), 'delete'),
+            (reverse('linea-detail', args=[self.linea_tortas.pk]), 'delete'),
             (reverse('producto-list'), 'post'),
+            (reverse('producto-list'), 'delete'),
             (reverse('producto-detail', args=[self.disponible.pk]), 'put'),
             (reverse('producto-detail', args=[self.disponible.pk]), 'delete'),
         )
@@ -622,6 +625,33 @@ class ApiPrivadaTests(APITestCase):
                 )
 
         self.assertFalse(encargo.objects.exists())
+
+    def test_api_no_permite_modificar_ni_eliminar_encargos(self):
+        encargo_propio = self.crear_encargo(self.usuario)
+        self.obtener_token()
+        url = reverse('encargo-detail', args=[encargo_propio.pk])
+
+        respuesta_patch = self.client.patch(
+            url,
+            {'cantidad': 2},
+            format='json',
+        )
+        self.assertEqual(respuesta_patch.status_code, 405)
+
+        respuesta_put = self.client.put(
+            url,
+            {'cantidad': 2},
+            format='json',
+        )
+        self.assertEqual(respuesta_put.status_code, 405)
+
+        respuesta_delete = self.client.delete(url)
+        self.assertEqual(respuesta_delete.status_code, 405)
+
+        respuesta_delete_lista = self.client.delete(reverse('encargo-list'))
+        self.assertEqual(respuesta_delete_lista.status_code, 405)
+        encargo_propio.refresh_from_db()
+        self.assertEqual(encargo_propio.cantidad, 1)
 
     def test_patch_producto_solo_permite_staff_con_jwt(self):
         url = reverse('producto-detail', args=[self.disponible.pk])
