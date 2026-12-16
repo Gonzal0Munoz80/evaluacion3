@@ -36,6 +36,30 @@ python manage.py runserver
 Abre http://127.0.0.1:8000/. Para entrar al panel, visita
 http://127.0.0.1:8000/admin/.
 
+### Si usas CMD en vez de PowerShell
+
+Los comandos de PowerShell (`$env:...` y `Activate.ps1`) no funcionan en CMD.
+Abre CMD en la carpeta del proyecto y usa estos comandos:
+
+```cmd
+py -m venv .venv
+.venv\Scripts\activate.bat
+python -m pip install -r requirements.txt
+python -c "import secrets; print(secrets.token_urlsafe(50))"
+```
+
+Copia la clave que se imprime y configúrala en CMD. Después ejecuta el servidor:
+
+```cmd
+set "DJANGO_SECRET_KEY=PEGA_AQUI_LA_CLAVE_GENERADA"
+set "DJANGO_DEBUG=True"
+python manage.py migrate
+python manage.py runserver
+```
+
+Las variables definidas con `set` duran mientras esa ventana de CMD siga abierta.
+Si la cierras, abre otra y vuelve a configurarlas antes de iniciar Django.
+
 ## Usuarios de prueba
 
 La base de datos de desarrollo contiene estas cuentas:
