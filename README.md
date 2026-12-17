@@ -106,3 +106,73 @@ modificar por la API. Esos métodos responden `405 Method Not Allowed`.
 Reemplaza las claves y tokens de ejemplo; para crear encargos, usa el ID de un
 producto disponible y una fecha futura. Las rutas no listadas y los métodos no
 permitidos no están habilitados.
+
+### Ejemplos de la API en CMD
+
+Estos ejemplos son para **CMD**, no PowerShell. Abre CMD y define la dirección
+del sitio:
+
+```cmd
+set "BASE=https://evaluacion3-production.up.railway.app"
+```
+
+Consultar líneas y productos (también se puede filtrar por línea y nombre):
+
+```cmd
+curl.exe "%BASE%/api/lineas/"
+curl.exe "%BASE%/api/productos/?linea=2&buscar=torta"
+curl.exe "%BASE%/api/productos/1/"
+```
+
+Obtener tokens. Reemplaza la contraseña por la de tu cuenta. La respuesta
+contiene `access` y `refresh`; copia el valor de `access` para las siguientes
+peticiones:
+
+```cmd
+curl.exe -X POST "%BASE%/api/token/" -H "Content-Type: application/json" -d "{\"username\":\"cliente1\",\"password\":\"TU_CONTRASEÑA\"}"
+```
+
+En CMD, guarda el access token en una variable. Pega el valor sin comillas:
+
+```cmd
+set "TOKEN=PEGA_AQUI_EL_ACCESS"
+```
+
+Consultar los encargos de esa cuenta:
+
+```cmd
+curl.exe "%BASE%/api/encargos/" -H "Authorization: Bearer %TOKEN%"
+```
+
+Crear un encargo. Cambia el producto por un ID disponible y usa una fecha
+futura en formato `AAAA-MM-DD`. El dueño se obtiene del token; no envíes un
+campo `usuario`:
+
+```cmd
+curl.exe -X POST "%BASE%/api/encargos/" -H "Authorization: Bearer %TOKEN%" -H "Content-Type: application/json" -d "{\"producto\":1,\"cantidad\":1,\"fecha_retiro\":\"2030-01-15\"}"
+```
+
+Para consultar un encargo propio, reemplaza `ID_ENCARGO` por el `id` devuelto:
+
+```cmd
+curl.exe "%BASE%/api/encargos/ID_ENCARGO/" -H "Authorization: Bearer %TOKEN%"
+```
+
+Para renovar el access, copia el `refresh` recibido inicialmente:
+
+```cmd
+set "REFRESH=PEGA_AQUI_EL_REFRESH"
+curl.exe -X POST "%BASE%/api/token/refresh/" -H "Content-Type: application/json" -d "{\"refresh\":\"%REFRESH%\"}"
+```
+
+Solo staff puede modificar productos. Guarda el access de una cuenta staff en
+`STAFF_TOKEN` antes de usar este ejemplo:
+
+```cmd
+set "STAFF_TOKEN=PEGA_AQUI_EL_ACCESS_DE_STAFF"
+curl.exe -X PATCH "%BASE%/api/productos/1/" -H "Authorization: Bearer %STAFF_TOKEN%" -H "Content-Type: application/json" -d "{\"stock\":10}"
+```
+
+En CMD, pega cada comando `curl.exe` completo en una sola línea; el acento
+grave usado para continuar líneas en PowerShell no funciona en CMD. No publiques
+capturas que muestren contraseñas o tokens.
